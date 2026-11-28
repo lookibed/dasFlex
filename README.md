@@ -143,7 +143,7 @@ capture groups: `tutorials/03_groups.das`.
 
 ## Unicode
 
-The automaton reads UTF-8 bytes. A literal past ASCII is its bytes, `.` is one code point, and
+The automaton reads UTF-8 bytes. A literal past ASCII is its bytes, `.` is one code point of well-formed UTF-8, and
 `\uHHHH` / `\UHHHHHHHH` name a code point - outside a set, its bytes; inside one, the set becomes
 a set of code points: `[a-z\u00E0-\u00FF]+`, `[^\u0000-\u007F]`. Such a set matches well-formed
 UTF-8 only, and of the letter escapes it takes only `\n \r \t \f \v` (`\w` or `\x41` there is an

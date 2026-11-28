@@ -89,8 +89,8 @@ let private PP_NUMBER_RULE = slice(%stringify~
     }
 %%, 1)
 
-//! C11 6.4p3: the last rule, any other character - one code point, or one byte no code point starts
-//! with - is a preprocessing token of its own
+//! C11 6.4p3: the last rule, any other character - one code point, or one byte that starts no well-formed
+//! code point - is a preprocessing token of its own
 let private PP_OTHER_RULE = slice(%stringify~
     rule(".|[\\x80-\\xFF]") {
         lx |> emit(CTok.PP_OTHER)

@@ -573,6 +573,15 @@ def test_pp_other(t : T?) {
                                               "IDENTIFIER:u00D7y/"])
 }
 
+[test(description = "the C pp lexer takes an ill-formed UTF-8 sequence - an encoded surrogate, an overlong form, a code point past U+10FFFF - as one PP_OTHER token per byte, and a well-formed character past ASCII as one token")]
+def test_pp_other_ill_formed(t : T?) {
+    t |> equal(pp_tokens("x \xED\xA0\x80;"), ["IDENTIFIER:x/b", "PP_OTHER:\xED/s", "PP_OTHER:\xA0/", "PP_OTHER:\x80/", ";:;/"])
+    t |> equal(pp_tokens("\xE0\x80\xAF \xF4\x90\x80\x80"), ["PP_OTHER:\xE0/b", "PP_OTHER:\x80/", "PP_OTHER:\xAF/",
+                                                         "PP_OTHER:\xF4/s", "PP_OTHER:\x90/", "PP_OTHER:\x80/",
+                                                         "PP_OTHER:\x80/"])
+    t |> equal(pp_tokens("\xC3\x97 \xF0\x9F\x98\x80"), ["PP_OTHER:\xC3\x97/b", "IDENTIFIER:\xF0\x9F\x98\x80/s"])
+}
+
 [test(description = "the C pp lexer lexes every identifier as IDENTIFIER, a keyword and a name the symbols carry as a typedef name too, and keeps its symbol")]
 def test_pp_identifiers_only(t : T?) {
     var lx : FlexLexer

@@ -14,7 +14,7 @@ require flex/flex
 // Regular expressions to a byte NFA: `daslib/regex` parses the text (its tree is the one input here,
 // never re-parsed), Thompson's construction turns each node into a fragment over byte ranges with
 // epsilon edges. `.` is one UTF-8 code point other than a newline, spelled as the byte sequences of
-// UTF-8 (`UTF8_LEADS` in flex/flex.das). The forms a DFA cannot carry - anchors, word boundaries, lookahead, lazy quantifiers - are
+// UTF-8 (`UTF8_LEADS` in flex/flex.das, Unicode Table 3-7). The forms a DFA cannot carry - anchors, word boundaries, lookahead, lazy quantifiers - are
 // refused with the text that names them.
 
 //! One byte-range edge: every byte in `lo..hi` moves to `to`.
@@ -89,24 +89,25 @@ def frag_set(var n : Nfa; cset : CharSet) : Frag {
     return Frag(first = a, last = b)
 }
 
-//! `.`: one UTF-8 code point that is not a newline - a path per lead-byte shape of `UTF8_LEADS`
+//! `.`: one UTF-8 code point that is not a newline - a path per row of `UTF8_LEADS`, its lead and
+//! second byte ranges, then a shared tail of continuation bytes
 def frag_any_codepoint(var n : Nfa) : Frag {
     let a = new_state(n)
     let b = new_state(n)
+    var tails = fixed_array(b, -1, -1)
+    for (k in range(1, 3)) {
+        tails[k] = new_state(n)
+        add_edge(n, tails[k], 128, 191, tails[k - 1])
+    }
     for (lead in UTF8_LEADS) {
         if (lead.len == 1) {
             add_edge(n, a, lead.lo, '\n' - 1, b)
             add_edge(n, a, '\n' + 1, lead.hi, b)
             continue
         }
-        var at = new_state(n)
+        let at = new_state(n)
         add_edge(n, a, lead.lo, lead.hi, at)
-        for (_k in range(lead.len - 2)) {
-            let next = new_state(n)
-            add_edge(n, at, 128, 191, next)
-            at = next
-        }
-        add_edge(n, at, 128, 191, b)
+        add_edge(n, at, lead.second_lo, lead.second_hi, tails[lead.len - 2])
     }
     return Frag(first = a, last = b)
 }
