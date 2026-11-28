@@ -199,6 +199,17 @@ def test_error_bad_utf8(t : T?) {
     }
 }
 
+[test(description = "a lead byte whose second byte lies outside the range Unicode Table 3-7 gives that lead - a surrogate, an overlong form, a code point past U+10FFFF - is reported as a byte, not as a character")]
+def test_error_ill_formed_utf8(t : T?) {
+    for (src in ["a\xED\xA0\x80", "a\xE0\x80\x80", "a\xE0\x9F\xBF", "a\xF0\x8F\xBF\xBF", "a\xF4\x90\x80\x80"]) {
+        var lx : FlexLexer
+        flex_open(lx, src, "t.txt")
+        while (mini(lx)) {
+        }
+        t |> equal(lx.err, "t.txt:1:2: unexpected byte {int(unsafe(lx.data[1]))}", src)
+    }
+}
+
 [test(description = "the error text names a control byte, a byte that leads no UTF-8 character, the end of input, and leaves out the file when there is none")]
 def test_error_text_forms(t : T?) {
     for (src, want in ["a\x01", "a\x7F", "a\xC0\x80", "a\xC1\xBF", "a\xF5\x80\x80\x80", "a\xFF"],
@@ -498,6 +509,51 @@ def test_dot_is_one_code_point(t : T?) {
     }
     for (word in ["\n", "ab", "é→", "\xC0\x80", "\xE2\x86", "\xF5\x80\x80\x80", "\x80"]) {
         t |> equal(whole_word_rule(tb, word), -1, word)
+    }
+}
+
+[test(description = "`.` takes exactly the well-formed UTF-8 of Unicode Table 3-7: each length boundary and the first and last sequence of each restricted lead (E0, ED, F0, F4), and no surrogate, overlong form, code point past U+10FFFF, lone continuation byte or cut sequence")]
+def test_dot_well_formed_utf8(t : T?) {
+    let tb <- flex_tables([FlexRule(pattern = ".")])
+    for (cp in [int(0x7F), int(0x80), int(0x7FF), int(0x800), int(0xD7FF), int(0xE000), int(0xFFFF),
+                int(0x10000), int(0x1F600), int(0x10FFFF)]) {
+        t |> equal(whole_word_rule(tb, utf8_of(cp)), 0, "U+{fmt(":X", cp)}")
+    }
+    for (word in ["\xE0\xA0\x80", "\xE0\xBF\xBF", "\xED\x80\x80", "\xED\x9F\xBF", "\xF0\x90\x80\x80",
+                  "\xF0\xBF\xBF\xBF", "\xF4\x80\x80\x80", "\xF4\x8F\xBF\xBF"]) {
+        t |> equal(whole_word_rule(tb, word), 0, word)
+    }
+    for (word in ["\xED\xA0\x80", "\xED\xBF\xBF", "\xC0\x80", "\xC1\xBF", "\xE0\x80\x80", "\xE0\x9F\xBF",
+                  "\xF0\x80\x80\x80", "\xF0\x8F\xBF\xBF", "\xF4\x90\x80\x80", "\xF4\xBF\xBF\xBF",
+                  "\xF5\x80\x80\x80", "\xF7\xBF\xBF\xBF", "\xFF", "\x80", "\xBF", "\xC3", "\xE2\x82",
+                  "\xF0\x9F\x98"]) {
+        t |> equal(whole_word_rule(tb, word), -1, word)
+    }
+}
+
+//! a lexer whose one rule is `.`, for the shape comparison on ill-formed UTF-8
+let private DOT_RULES = %stringify~
+    rule(".") {
+        lx |> emit(1)
+    }
+%%
+
+[test(description = "a `.` lexer takes the narrowed-range edges of E0, ED and F4 as one character each, and fails at the lead byte of every ill-formed class after the valid character before it - a surrogate, an overlong form, a lead C0 or F5, past U+10FFFF, a lone continuation byte, a sequence cut short mid-input or by the end of input - in every shape")]
+def test_dot_ill_formed_lexer(t : T?) {
+    let good <- shape_streams("dot_good.das", DOT_RULES, EXPLICIT_SHAPES, "\xED\x9F\xBF\xF4\x8F\xBF\xBF\xE0\xA0\x80",
+                              tier_is_jit())
+    t |> equal(good.issues, "")
+    for (stream in good.streams) {
+        t |> equal(stream, ["1@1:1:\xED\x9F\xBF", "1@1:4:\xF4\x8F\xBF\xBF", "1@1:8:\xE0\xA0\x80", ""])
+    }
+    for (src, want in ["a\xED\xA0\x80", "a\xE0\x9F\xBF", "a\xF0\x8F\xBF\xBF", "a\xC0\x80", "a\xF5\x80\x80\x80",
+                       "a\xF4\x90\x80\x80", "a\x80", "a\xE2\x82b", "a\xE2\x82"],
+            [237, 224, 240, 192, 245, 244, 128, 226, 226]) {
+        let res <- shape_streams("dot_bad.das", DOT_RULES, EXPLICIT_SHAPES, src, tier_is_jit())
+        t |> equal(res.issues, "")
+        for (stream in res.streams) {
+            t |> equal(stream, ["1@1:1:a", "t.txt:1:2: unexpected byte {want}"], src)
+        }
     }
 }
 

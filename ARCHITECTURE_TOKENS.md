@@ -57,8 +57,10 @@ copies from that rule, so `1é` is one pp-number as clang lexes it, and `1$` is 
 An identifier is IDENTIFIER and keeps its symbol, never a keyword or a typedef name: the pp-token
 grammar has only `identifier`, and the kinds belong to the phase after it, so the lexer reads no
 kind its symbols carry. A last rule takes any other character as a PP_OTHER token of its own
-(6.4p3): one code point, or one byte that starts none; a character Annex D refuses where the
-extended identifier rule meets it is one too, so the lexer reaches the end of any input.
+(6.4p3): one well-formed code point, or one byte that starts none - each byte of an ill-formed
+sequence (an overlong form, an encoded surrogate, a sequence past U+10FFFF or cut short) is a
+PP_OTHER token of its own; a character Annex D refuses where the extended identifier rule meets it
+is one too, so the lexer reaches the end of any input.
 
 The input is past translation phase 2: a backslash-newline is not removed by a rule, since a rule
 that skipped it would set `has_space`, and one that matched across it would need it in every

@@ -181,33 +181,45 @@ def text_is(lx : FlexLexer; s : string) : bool {
     }
 }
 
-//! a lead byte in `lo..hi` starts a UTF-8 character of `len` bytes, each byte after the first a
-//! continuation byte `0x80..0xBF`
+//! a lead byte in `lo..hi` starts a UTF-8 character of `len` bytes: the byte after the lead lies in
+//! `second_lo..second_hi`, every byte after that is a continuation byte `0x80..0xBF`
 struct Utf8Lead {
     lo : int
     hi : int
     len : int
+    second_lo : int
+    second_hi : int
 }
 
-//! the lead bytes of UTF-8 by character length, the overlong `0xC0`, `0xC1` and everything past
-//! U+10FFFF (`0xF5..0xFF`) left out; `.` and the error text both read it
-let UTF8_LEADS = fixed_array(Utf8Lead(lo = 0, hi = 127, len = 1),
-                             Utf8Lead(lo = 194, hi = 223, len = 2),
-                             Utf8Lead(lo = 224, hi = 239, len = 3),
-                             Utf8Lead(lo = 240, hi = 244, len = 4))
+//! the well-formed UTF-8 byte sequences of Unicode Table 3-7, one row per lead range: the leads
+//! `0xE0`, `0xED`, `0xF0` and `0xF4` narrow the byte after them to keep out the overlong forms, the
+//! surrogates and everything past U+10FFFF, and `0xC0`, `0xC1`, `0xF5..0xFF` lead nothing; `.` and
+//! the error text both read it
+let UTF8_LEADS = fixed_array(Utf8Lead(lo = 0x00, hi = 0x7F, len = 1),
+                             Utf8Lead(lo = 0xC2, hi = 0xDF, len = 2, second_lo = 0x80, second_hi = 0xBF),
+                             Utf8Lead(lo = 0xE0, hi = 0xE0, len = 3, second_lo = 0xA0, second_hi = 0xBF),
+                             Utf8Lead(lo = 0xE1, hi = 0xEC, len = 3, second_lo = 0x80, second_hi = 0xBF),
+                             Utf8Lead(lo = 0xED, hi = 0xED, len = 3, second_lo = 0x80, second_hi = 0x9F),
+                             Utf8Lead(lo = 0xEE, hi = 0xEF, len = 3, second_lo = 0x80, second_hi = 0xBF),
+                             Utf8Lead(lo = 0xF0, hi = 0xF0, len = 4, second_lo = 0x90, second_hi = 0xBF),
+                             Utf8Lead(lo = 0xF1, hi = 0xF3, len = 4, second_lo = 0x80, second_hi = 0xBF),
+                             Utf8Lead(lo = 0xF4, hi = 0xF4, len = 4, second_lo = 0x80, second_hi = 0x8F))
 
-//! the byte length of the UTF-8 character at `pos`: its lead byte and that many continuation bytes
-//! (`0x80..0xBF`) in the input, 0 when the bytes there are not one
+//! the byte length of the UTF-8 character at `pos`, a well-formed sequence of `UTF8_LEADS` in the
+//! input, 0 when the bytes there are not one
 def private utf8_char_len(lx : FlexLexer; pos : int) : int {
     let b = int(unsafe(lx.data[pos]))
     let lead = find_index_if(UTF8_LEADS) $(l) => b >= l.lo && b <= l.hi
     return 0 if (lead < 0)
-    let n = UTF8_LEADS[lead].len
-    return 0 if (pos + n > lx.len)
-    for (k in range(1, n)) {
+    let row = UTF8_LEADS[lead]
+    return 1 if (row.len == 1)
+    return 0 if (pos + row.len > lx.len)
+    let second = int(unsafe(lx.data[pos + 1]))
+    return 0 if (second < row.second_lo || second > row.second_hi)
+    for (k in range(2, row.len)) {
         return 0 if ((int(unsafe(lx.data[pos + k])) & 0xC0) != 0x80)
     }
-    return n
+    return row.len
 }
 
 //! The error text for the byte at the cursor that no rule accepts: the UTF-8 character there, or

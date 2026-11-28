@@ -10,9 +10,9 @@ flags a lexer may ask for on every token, for a preprocessor, are in the compani
 ## File charters
 
 - `flex/flex_regex.das` - the regex tree of `daslib/regex` to a byte NFA (`Nfa`, `FlexRule`,
-  `build_nfa`). Owns the NFA of `.`, built from the lead bytes `flex/flex.das` holds, the rewrite of
-  code-point escapes into UTF-8 byte sequences (`flex_codepoints`), and the list of regex forms a DFA
-  cannot carry. Reads no regex syntax beyond those escapes.
+  `build_nfa`). Owns the NFA of `.`, built from the well-formed UTF-8 table `flex/flex.das` holds,
+  the rewrite of code-point escapes into UTF-8 byte sequences (`flex_codepoints`), and the list of
+  regex forms a DFA cannot carry. Reads no regex syntax beyond those escapes.
 - `flex/flex_dfa.das` - the NFA to tables (`FlexTables`, `build_tables`, `flex_tables`): byte
   equivalence classes, subset construction, the rule an accepting state carries. Knows nothing of
   source code or macros.
@@ -24,8 +24,8 @@ flags a lexer may ask for on every token, for a preprocessor, are in the compani
 - `flex/flex.das` - the run-time scanner state (`FlexLexer`, `FlexToken`), the actions a rule body
   calls (`emit`, `begin`, `text`, `text_is`, `intern`), the capture-group re-match behind `group`
   and `group_span` (`flex_group`, `flex_group_span`, `flex_group_regex`), the error text
-  (`flex_error_text`), the UTF-8 lead bytes both the error text and `.` read (`UTF8_LEADS`), and
-  the matcher and position tracking of the `matcher="call"` shape (`flex_match_table`,
+  (`flex_error_text`), the well-formed UTF-8 table both the error text and `.` read (`UTF8_LEADS`),
+  and the matcher and position tracking of the `matcher="call"` shape (`flex_match_table`,
   `flex_consume`). No regex, no AST.
 - `flex/flex_macro.das` - the `[flex]` function annotation and `[flex_text]`, the one the reader's
   output carries: each collects its rules into a `FlexSpec`, and `flex_generate` builds the tables
@@ -79,9 +79,10 @@ shape then reads the smaller tables.
 
 ## Bytes, not code points {#bytes}
 
-The automaton reads UTF-8 bytes. A literal above 127 is its byte sequence, `.` is the set of byte
-shapes a UTF-8 code point other than newline can take (one byte below 128, or a lead byte followed
-by one to three continuation bytes), and a byte set `[...]` is the 256-bit set `daslib/regex`
+The automaton reads UTF-8 bytes. A literal above 127 is its byte sequence, `.` is the well-formed
+UTF-8 of a code point other than newline - the rows of Unicode Table 3-7 (`UTF8_LEADS`), where the
+lead byte decides the range of the byte after it, so no overlong form, no encoded surrogate and
+nothing past U+10FFFF is one character - and a byte set `[...]` is the 256-bit set `daslib/regex`
 parses; a set holding a code-point escape is a set of code points, spelled in bytes
 (`#code-points`). The inner loop therefore never decodes; it maps a byte to its class and the class to the
 next state. Columns are byte equivalence classes - the finest partition of 0..255 every edge of the
@@ -99,18 +100,18 @@ one is a set of code points - characters below 128, their escapes, code-point es
 and becomes a byte set for its ASCII members plus the sequences of byte ranges of the rest. A
 range splits at the encoded-length boundaries and wherever the continuation bytes below the first
 differing byte do not span `0x80..0xBF`, the way RE2 compiles a class, so the sequences are exact:
-no overlong form, no surrogate, nothing past U+10FFFF - malformed input `.` would let through stays
-out. The sequences join a trie, so sequences sharing a prefix share its sets, and the kids of a node
-whose ways on read the same become one set before that tail, written once: the lead bytes of one
-shape lead into one path, which keeps the NFA and the DFA before minimization small (1 313 and 462
-states for the C lexer's rules, from 2 201 and 722 with one alternative per sequence). A set without an escape stays a set of bytes; in a code-point set a byte past 127 and every
-letter escape but `\n`, `\r`, `\t`, `\f`, `\v` - the classes `\w`, `\s`, `\d` and a byte escape such
-as `\x41` included - are refused with their offset, since none of them names a code point. `\u` and
-`\U` are code-point escapes everywhere in a rule, so `\u12` fails as naming no code point; a literal
-backslash before a `u` is `\\u`. The `%flex~` reader passes them through a quoted pattern
-unchanged, so `"caf\u00e9"` there is the four characters of the word.
-`build_nfa` and the group regex of a rule both read the rewritten text, so the automaton and the
-re-match agree and groups count the parentheses the rule writes; an offset a refusal names in a
+no overlong form, no surrogate, nothing past U+10FFFF, as with `.`. The sequences join a trie, so
+sequences sharing a prefix share its sets, and the kids of a node whose ways on read the same become
+one set before that tail, written once: the lead bytes of one shape lead into one path, which keeps
+the NFA and the DFA before minimization small (1 313 and 462 states for the C lexer's rules, from
+2 201 and 722 with one alternative per sequence). A set without an escape stays a set of bytes; in a
+code-point set a byte past 127 and every letter escape but `\n`, `\r`, `\t`, `\f`, `\v` - the
+classes `\w`, `\s`, `\d` and a byte escape such as `\x41` included - are refused with their offset,
+since none of them names a code point. `\u` and `\U` are code-point escapes everywhere in a rule, so
+`\u12` fails as naming no code point; a literal backslash before a `u` is `\\u`. The `%flex~` reader
+passes them through a quoted pattern unchanged, so `"caf\u00e9"` there is the four characters of the
+word. `build_nfa` and the group regex of a rule both read the rewritten text, so the automaton and
+the re-match agree and groups count the parentheses the rule writes; an offset a refusal names in a
 pattern holding escapes is one into the rewritten text.
 
 ## Longest match with fall-back {#longest-match}
