@@ -538,11 +538,17 @@ let private DOT_RULES = %stringify~
     }
 %%
 
-[test(description = "a `.` lexer takes the valid characters before an ill-formed sequence and then fails at its lead byte, a sequence cut by the end of input included, in every shape")]
+[test(description = "a `.` lexer takes the narrowed-range edges of E0, ED and F4 as one character each, and fails at the lead byte of every ill-formed class after the valid character before it - a surrogate, an overlong form, a lead C0 or F5, past U+10FFFF, a lone continuation byte, a sequence cut short mid-input or by the end of input - in every shape")]
 def test_dot_ill_formed_lexer(t : T?) {
-    for (src, want in ["a\xED\xA0\x80", "a\xE0\x9F\xBF", "a\xF0\x8F\xBF\xBF", "a\xF4\x90\x80\x80", "a\xE2\x82",
-                       "a\x80"],
-            [237, 224, 240, 244, 226, 128]) {
+    let good <- shape_streams("dot_good.das", DOT_RULES, EXPLICIT_SHAPES, "\xED\x9F\xBF\xF4\x8F\xBF\xBF\xE0\xA0\x80",
+                              tier_is_jit())
+    t |> equal(good.issues, "")
+    for (stream in good.streams) {
+        t |> equal(stream, ["1@1:1:\xED\x9F\xBF", "1@1:4:\xF4\x8F\xBF\xBF", "1@1:8:\xE0\xA0\x80", ""])
+    }
+    for (src, want in ["a\xED\xA0\x80", "a\xE0\x9F\xBF", "a\xF0\x8F\xBF\xBF", "a\xC0\x80", "a\xF5\x80\x80\x80",
+                       "a\xF4\x90\x80\x80", "a\x80", "a\xE2\x82b", "a\xE2\x82"],
+            [237, 224, 240, 192, 245, 244, 128, 226, 226]) {
         let res <- shape_streams("dot_bad.das", DOT_RULES, EXPLICIT_SHAPES, src, tier_is_jit())
         t |> equal(res.issues, "")
         for (stream in res.streams) {

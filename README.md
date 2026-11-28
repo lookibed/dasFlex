@@ -143,11 +143,14 @@ capture groups: `tutorials/03_groups.das`.
 
 ## Unicode
 
-The automaton reads UTF-8 bytes. A literal past ASCII is its bytes, `.` is one code point of well-formed UTF-8, and
-`\uHHHH` / `\UHHHHHHHH` name a code point - outside a set, its bytes; inside one, the set becomes
-a set of code points: `[a-z\u00E0-\u00FF]+`, `[^\u0000-\u007F]`. Such a set matches well-formed
-UTF-8 only, and of the letter escapes it takes only `\n \r \t \f \v` (`\w` or `\x41` there is an
-error). A set without an escape stays a set of bytes, so `[а-я]` is written `[\u0430-\u044F]`.
+The automaton reads UTF-8 bytes. A literal past ASCII is its bytes, and `.` is one code point of
+well-formed UTF-8: it stops at an ill-formed byte - an overlong form, an encoded surrogate, a
+sequence past U+10FFFF or cut short - so a rule that must take any byte adds a byte set, as
+`[^\n]` or `.|[\x80-\xFF]` does. `\uHHHH` / `\UHHHHHHHH` name a code point - outside a set, its
+bytes; inside one, the set becomes a set of code points: `[a-z\u00E0-\u00FF]+`,
+`[^\u0000-\u007F]`. Such a set matches well-formed UTF-8 only, and of the letter escapes it takes
+only `\n \r \t \f \v` (`\w` or `\x41` there is an error). A set without an escape stays a set of
+bytes, so `[а-я]` is written `[\u0430-\u044F]`.
 `\u` is a code-point escape anywhere in a rule (`\u12` is an error, a literal backslash and `u` is
 `\\u`), and in a `%flex~` quoted pattern too: `"caf\u00e9"` is the word.
 
